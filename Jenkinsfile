@@ -43,7 +43,12 @@ pipeline {
     }
 
     options {
-        timeout(time: 20, unit: 'MINUTES')
+        // Общий бюджет ОБЯЗАН быть больше бюджета pull (HAP-3543). Раньше оба были по
+        // 20 мин. 19.12.2026 mongo:8.0 с Docker Hub качался ~1.5 МБ/мин, и сборка #124
+        // прервалась по общему таймауту ровно в момент, когда pull отдал бы управление
+        // запасному пути «поднять на образе, что уже есть на машине». Контейнер так и
+        // остался на старом конфиге. Бюджет: fetch 5 + pull 10 + up 20 + запас.
+        timeout(time: 45, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '30'))
         timestamps()
         // disableConcurrentBuilds() убран (HAP-825). Он защищал по ДЖОБЕ, а гонка возможна
@@ -84,6 +89,9 @@ pipeline {
             steps {
                 composeDeploy(
                     env: 'staging',
+                    // Образ mongo почти всегда уже есть на хосте; медленный реестр не должен
+                    // съедать бюджет выкатки (HAP-3543). По таймауту — up на локальном образе.
+                    pullTimeoutMin: 10,
                     host: params.STAGING_HOST,
                     path: params.STAGING_PATH,
                     credentialsId: env.DEPLOY_CREDENTIALS_ID,
@@ -108,6 +116,9 @@ pipeline {
                 // все ходящие в неё сервисы на это время остаются без данных.
                 composeDeploy(
                     env: 'prod',
+                    // Образ mongo почти всегда уже есть на хосте; медленный реестр не должен
+                    // съедать бюджет выкатки (HAP-3543). По таймауту — up на локальном образе.
+                    pullTimeoutMin: 10,
                     host: params.PROD_HOST,
                     path: params.PROD_PATH,
                     credentialsId: env.PROD_CREDENTIALS_ID,
